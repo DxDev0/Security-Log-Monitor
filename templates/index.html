@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security Log Monitor</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --text:#1c2230; --muted:#667085; --line:#e4e7ec;
+          --accent:#2457d6; --crit:#b42318; --high:#d9480f; --med:#b7791f; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12151c; --card:#1b2030; --text:#e8ebf2; --muted:#98a2b3; --line:#2b3245; --accent:#6b93ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width:1000px; margin:0 auto; padding:24px 16px; }
+  h1 { font-size:1.5rem; margin:0 0 4px; }
+  p.sub { color:var(--muted); margin:0 0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:16px; }
+  .stat .n { font-size:1.6rem; font-weight:700; }
+  .stat .l { color:var(--muted); font-size:.85rem; }
+  table { width:100%; border-collapse:collapse; font-size:.9rem; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; }
+  .sev { font-weight:600; }
+  .Critical { color:var(--crit); } .High { color:var(--high); } .Medium { color:var(--med); }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:700px) { .two { grid-template-columns:1fr; } }
+  button, .btn { background:var(--accent); color:#fff; border:0; border-radius:6px;
+                 padding:8px 14px; cursor:pointer; text-decoration:none; font-size:.9rem; }
+  .msg { color:var(--accent); margin:8px 0 0; }
+  .scroll { overflow-x:auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Security Log Monitor</h1>
+  <p class="sub">Upload a login log to find brute-force attacks, password spraying and possible compromises.</p>
+
+  <div class="card">
+    <form action="/upload" method="post" enctype="multipart/form-data">
+      <input type="file" name="logfile" accept=".log,.txt">
+      <button type="submit">Analyze log</button>
+    </form>
+    {% if state.message %}<p class="msg">{{ state.message }}</p>{% endif %}
+  </div>
+
+  <div class="stats">
+    <div class="card stat"><div class="n">{{ d.summary.total }}</div><div class="l">Total logins</div></div>
+    <div class="card stat"><div class="n">{{ d.summary.failed }}</div><div class="l">Failed logins</div></div>
+    <div class="card stat"><div class="n">{{ d.summary.unique_ips }}</div><div class="l">Unique IPs</div></div>
+    <div class="card stat"><div class="n">{{ d.alerts|length }}</div><div class="l">Alerts</div></div>
+  </div>
+
+  <div class="card">
+    <strong>Failed logins per hour</strong>
+    <canvas id="hourChart" height="90"></canvas>
+  </div>
+
+  <div class="card scroll">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <strong>Alerts</strong>
+      <a class="btn" href="/alerts.csv">Download CSV</a>
+    </div>
+    {% if d.alerts %}
+    <table>
+      <tr><th>Time</th><th>Type</th><th>Severity</th><th>IP</th><th>Detail</th></tr>
+      {% for a in d.alerts %}
+      <tr><td>{{ a.time }}</td><td>{{ a.type }}</td>
+          <td class="sev {{ a.severity }}">{{ a.severity }}</td>
+          <td>{{ a.ip }}</td><td>{{ a.detail }}</td></tr>
+      {% endfor %}
+    </table>
+    {% else %}<p class="sub">No alerts. Upload a log file to begin.</p>{% endif %}
+  </div>
+
+  <div class="two">
+    <div class="card"><strong>Top IPs (failed logins)</strong>
+      <table>{% for ip, c in d.top_ips %}<tr><td>{{ ip }}</td><td>{{ c }}</td></tr>{% endfor %}</table></div>
+    <div class="card"><strong>Top usernames targeted</strong>
+      <table>{% for u, c in d.top_users %}<tr><td>{{ u }}</td><td>{{ c }}</td></tr>{% endfor %}</table></div>
+  </div>
+</div>
+
+<script>
+  const hourly = {{ d.hourly | tojson }};
+  if (window.Chart && hourly.length) {
+    new Chart(document.getElementById("hourChart"), {
+      type: "bar",
+      data: { labels: hourly.map(r => r[0]),
+              datasets: [{ label: "Failed logins", data: hourly.map(r => r[1]),
+                           backgroundColor: "#2457d6" }] },
+      options: { plugins: { legend: { display: false } } }
+    });
+  }
+</script>
+</body>
+</html>
